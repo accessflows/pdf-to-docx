@@ -7,7 +7,7 @@ import { createTestPdf, PAGE_HEIGHT } from '../helpers/createTestPdf';
 
 /** A one page price list: three columns, one of them a real number. */
 function writeTablePdf(): string {
-  const file = path.join(os.tmpdir(), `pdf2xlsx-e2e-${Date.now()}.pdf`);
+  const file = path.join(os.tmpdir(), `pdf2xlsx-e2e-${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`);
   fs.writeFileSync(
     file,
     createTestPdf([
@@ -35,13 +35,20 @@ test('converts a PDF to a spreadsheet when Excel is selected', async ({ page }) 
   });
 
   await page.goto('/');
-  await page.setInputFiles('#file-input', file);
 
-  // Switching to Excel hides the Word-only settings and renames the actions.
+  // Pick the format before adding files: with "convert as soon as files are
+  // added" on, a job that finishes before the select lands keeps its own
+  // format, and the test would then race against the converter.
   await page.selectOption('#format', 'xlsx');
   await expect(page.locator('#hero-title')).toHaveText('PDF → XLSX');
+  // Word-only settings are hidden for spreadsheets.
   await expect(page.locator('#mode')).toBeHidden();
   await expect(page.locator('#image-scale')).toBeHidden();
+  await expect(page.locator('#detect-columns')).toBeHidden();
+  // Settings a spreadsheet does use stay available.
+  await expect(page.locator('#ocr')).toBeVisible();
+
+  await page.setInputFiles('#file-input', file);
 
   const download = page.getByRole('button', { name: /Download \.xlsx/ });
   await expect(download).toBeVisible();
@@ -62,5 +69,30 @@ test('converts a PDF to a spreadsheet when Excel is selected', async ({ page }) 
   expect(sheet).toContain('<c r="C3"');
 
   expect(problems).toEqual([]);
+  fs.unlinkSync(file);
+});
+
+test('re-runs a finished job as a spreadsheet after switching the format', async ({ page }) => {
+  const file = writeTablePdf();
+
+  await page.goto('/');
+  // The default format is Word, so the first run produces a DOCX.
+  await page.setInputFiles('#file-input', file);
+  await expect(page.getByRole('button', { name: /Download \.docx/ })).toBeVisible();
+
+  // A finished job keeps the format it was converted with, and the main button
+  // turns into "Convert again" to redo it with the new setting.
+  await page.selectOption('#format', 'xlsx');
+  const rerun = page.getByRole('button', { name: 'Convert again' });
+  await expect(rerun).toBeVisible();
+  await rerun.click();
+
+  const download = page.getByRole('button', { name: /Download \.xlsx/ });
+  await expect(download).toBeVisible();
+
+  const saved = page.waitForEvent('download');
+  await download.click();
+  expect((await saved).suggestedFilename()).toBe(`${path.parse(file).name}.xlsx`);
+
   fs.unlinkSync(file);
 });
