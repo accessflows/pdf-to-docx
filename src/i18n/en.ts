@@ -84,7 +84,7 @@ const en = {
 
   'footnote.title': 'Note:',
   'footnote.body':
-    'files are processed with JavaScript on your device. Word: exact layout keeps every line where the PDF had it, text mode rebuilds cleaner paragraphs, image mode keeps the pages pixel-identical. Excel: every page becomes one sheet and the cells follow the columns of the PDF, so tables, price lists and statements stay readable. Pages that are a single large picture (book covers, scans) are kept as an image in Word. OCR downloads language data (~5–15 MB) from a CDN the first time.',
+    'files are processed with JavaScript on your device. Word: exact layout keeps every line where the PDF had it, text mode rebuilds cleaner paragraphs, image mode keeps the pages pixel-identical. Excel: the whole PDF becomes a single sheet and the cells follow the columns of the PDF, so tables, price lists and statements stay readable and filterable. Pages that are a single large picture (book covers, scans) are kept as an image in Word. OCR downloads language data (~5–15 MB) from a CDN the first time.',
 
   'warning.blankPages':
     'Pages without a text layer (scanned PDF) were left blank: {pages}. Turn on OCR to convert them.',

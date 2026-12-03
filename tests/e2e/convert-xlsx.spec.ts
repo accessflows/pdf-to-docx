@@ -25,6 +25,52 @@ function writeTablePdf(): string {
   return file;
 }
 
+/** A ruled 3x3 table, the way an invoice draws one. */
+function writeRuledTablePdf(): string {
+  const file = path.join(
+    os.tmpdir(),
+    `pdf2xlsx-ruled-${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`,
+  );
+  const left = 72;
+  const top = 100;
+  const widths = [100, 100, 100];
+  const heights = [20, 20];
+  const right = left + widths.reduce((sum, value) => sum + value, 0);
+  const rects = [];
+
+  // Horizontal rules, one per row edge.
+  let y = top;
+  for (let row = 0; row <= heights.length; row += 1) {
+    rects.push({ x: left, y: PAGE_HEIGHT - y, width: right - left, height: 0 });
+    y += heights[row] ?? 0;
+  }
+  // Vertical rules, one per column edge.
+  let x = left;
+  const bottom = top + heights.reduce((sum, value) => sum + value, 0);
+  for (let column = 0; column <= widths.length; column += 1) {
+    rects.push({ x, y: PAGE_HEIGHT - bottom, width: 0, height: bottom - top });
+    x += widths[column] ?? 0;
+  }
+
+  fs.writeFileSync(
+    file,
+    createTestPdf(
+      [
+        [
+          { text: 'Ma', x: 80, y: PAGE_HEIGHT - 114, size: 10 },
+          { text: 'Ten', x: 180, y: PAGE_HEIGHT - 114, size: 10 },
+          { text: 'Gia', x: 280, y: PAGE_HEIGHT - 114, size: 10 },
+          { text: 'A01', x: 80, y: PAGE_HEIGHT - 134, size: 10 },
+          { text: 'But bi', x: 180, y: PAGE_HEIGHT - 134, size: 10 },
+          { text: '5000', x: 280, y: PAGE_HEIGHT - 134, size: 10 },
+        ],
+      ],
+      { rects: [rects] },
+    ),
+  );
+  return file;
+}
+
 test('converts a PDF to a spreadsheet when Excel is selected', async ({ page }) => {
   const file = writeTablePdf();
 
@@ -69,6 +115,76 @@ test('converts a PDF to a spreadsheet when Excel is selected', async ({ page }) 
   expect(sheet).toContain('<c r="C3"');
 
   expect(problems).toEqual([]);
+  fs.unlinkSync(file);
+});
+
+test('reads the cells of a ruled table from the drawn borders', async ({ page }) => {
+  const file = writeRuledTablePdf();
+
+  await page.goto('/');
+  await page.selectOption('#format', 'xlsx');
+  await page.setInputFiles('#file-input', file);
+
+  const download = page.getByRole('button', { name: /Download \.xlsx/ });
+  await expect(download).toBeVisible();
+
+  const saved = page.waitForEvent('download');
+  await download.click();
+  const bytes = fs.readFileSync((await (await saved).path())!);
+
+  const zip = await JSZip.loadAsync(bytes);
+  const sheet = await zip.file('xl/worksheets/sheet1.xml')!.async('string');
+
+  // Without border detection the three columns would collapse into one string.
+  expect(sheet).toContain('<c r="A1"');
+  expect(sheet).toContain('<c r="B1"');
+  expect(sheet).toContain('<c r="C1"');
+  expect(sheet).toContain('<c r="C2"');
+  expect(sheet).toContain('<v>5000</v>');
+  expect(sheet).toContain('But bi');
+
+  fs.unlinkSync(file);
+});
+
+test('puts a multi-page PDF on a single sheet', async ({ page }) => {
+  const file = path.join(
+    os.tmpdir(),
+    `pdf2xlsx-pages-${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`,
+  );
+  fs.writeFileSync(
+    file,
+    createTestPdf([
+      [{ text: 'Trang mot', x: 72, y: PAGE_HEIGHT - 80, size: 12 }],
+      [{ text: 'Trang hai', x: 72, y: PAGE_HEIGHT - 80, size: 12 }],
+      [{ text: 'Trang ba', x: 72, y: PAGE_HEIGHT - 80, size: 12 }],
+    ]),
+  );
+
+  await page.goto('/');
+  await page.selectOption('#format', 'xlsx');
+  await page.setInputFiles('#file-input', file);
+
+  const download = page.getByRole('button', { name: /Download \.xlsx/ });
+  await expect(download).toBeVisible();
+
+  const saved = page.waitForEvent('download');
+  await download.click();
+  const bytes = fs.readFileSync((await (await saved).path())!);
+
+  const zip = await JSZip.loadAsync(bytes);
+  const sheets = Object.keys(zip.files).filter(
+    (name) => name.startsWith('xl/worksheets/') && name.endsWith('.xml'),
+  );
+  expect(sheets).toEqual(['xl/worksheets/sheet1.xml']);
+
+  const sheet = await zip.file('xl/worksheets/sheet1.xml')!.async('string');
+  // All three pages are in the one sheet, in page order.
+  expect(sheet).toContain('Trang mot');
+  expect(sheet).toContain('Trang hai');
+  expect(sheet).toContain('Trang ba');
+  expect(sheet.indexOf('Trang mot')).toBeLessThan(sheet.indexOf('Trang hai'));
+  expect(sheet.indexOf('Trang hai')).toBeLessThan(sheet.indexOf('Trang ba'));
+
   fs.unlinkSync(file);
 });
 

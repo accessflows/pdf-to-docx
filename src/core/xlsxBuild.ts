@@ -68,6 +68,9 @@ function cellXml(row: number, cell: TableCell): string {
   return `<c r="${reference}"${styleAttribute} t="inlineStr"><is><t${space}>${escapeXml(cell.text)}</t></is></c>`;
 }
 
+/** Blank rows inserted between two pages on the shared sheet. */
+const PAGE_GAP_ROWS = 1;
+
 function rowXml(row: number, cells: TableCell[]): string {
   const ordered = [...cells].sort((a, b) => a.column - b.column);
   return `<row r="${row}">${ordered.map((cell) => cellXml(row, cell)).join('')}</row>`;
@@ -98,18 +101,47 @@ function mergeXml(rows: TableRow[]): string {
     .join('')}</mergeCells>`;
 }
 
-/** One worksheet for one PDF page. */
-export function buildSheetXml(page: TablePage): string {
-  const body = page.rows.map((row, index) => rowXml(index + 1, row.cells)).join('');
+export interface StackedSheet {
+  /** Every page's rows, in order, with the page gaps already inserted. */
+  rows: TableRow[];
+  /** Excel width for each column, wide enough for the widest page. */
+  columnWidths: number[];
+}
+
+/**
+ * Lays every page out on one sheet: the pages follow each other top to bottom,
+ * separated by a blank row. Column widths take the widest page, so a narrow page
+ * never clips the widest one.
+ */
+export function stackPages(pages: TablePage[]): StackedSheet {
+  const rows: TableRow[] = [];
+  const columnWidths: number[] = [];
+
+  pages.forEach((page, pageIndex) => {
+    if (pageIndex > 0) {
+      for (let gap = 0; gap < PAGE_GAP_ROWS; gap += 1) rows.push({ cells: [] });
+    }
+    rows.push(...page.rows);
+    page.columnWidths.forEach((width, index) => {
+      columnWidths[index] = Math.max(columnWidths[index] ?? 0, width);
+    });
+  });
+
+  return { rows, columnWidths };
+}
+
+/** XML of one worksheet holding the given rows. */
+function sheetXmlFor(rows: TableRow[], columnWidths: number[]): string {
+  const body = rows.map((row, index) => rowXml(index + 1, row.cells)).join('');
 
   let lastRow = 0;
   let lastColumn = 0;
-  for (const row of page.rows) {
+  rows.forEach((row, index) => {
     for (const cell of row.cells) {
-      lastRow = Math.max(lastRow, page.rows.indexOf(row) + 1);
+      lastRow = Math.max(lastRow, index + 1);
       lastColumn = Math.max(lastColumn, cell.column + cell.span);
     }
-  }
+  });
   const dimension = lastRow && lastColumn ? `A1:${cellReference(lastRow, lastColumn - 1)}` : 'A1';
 
   return `${XML_HEADER}
@@ -117,11 +149,22 @@ export function buildSheetXml(page: TablePage): string {
 <dimension ref="${dimension}"/>
 <sheetViews><sheetView workbookViewId="0"/></sheetViews>
 <sheetFormatPr defaultRowHeight="15"/>
-${columnsXml(page.columnWidths)}
+${columnsXml(columnWidths)}
 <sheetData>${body}</sheetData>
-${mergeXml(page.rows)}
+${mergeXml(rows)}
 <pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>
 </worksheet>`;
+}
+
+/** XML of one worksheet holding a single page's rows. */
+export function buildSheetXml(page: TablePage): string {
+  return sheetXmlFor(page.rows, page.columnWidths);
+}
+
+/** XML of the one worksheet every page is written into. */
+export function buildWorkbookSheetXml(pages: TablePage[]): string {
+  const { rows, columnWidths } = stackPages(pages);
+  return sheetXmlFor(rows, columnWidths);
 }
 
 const STYLES_XML = `${XML_HEADER}
@@ -146,76 +189,54 @@ const STYLES_XML = `${XML_HEADER}
 </styleSheet>`;
 
 /** Excel sheet names are limited to 31 characters and a few forbidden symbols. */
-export function sheetName(index: number): string {
-  return `Page ${index + 1}`.replace(/[[\]:*?/\\]/g, '-').slice(0, 31);
+export function sanitizeSheetName(name: string): string {
+  const cleaned = name.replace(/[[\]:*?/\\]/g, '-').trim().slice(0, 31);
+  return cleaned || 'Sheet1';
 }
 
-function workbookXml(count: number): string {
-  const sheets = Array.from(
-    { length: count },
-    (_, index) =>
-      `<sheet name="${escapeXml(sheetName(index))}" sheetId="${index + 1}" r:id="rId${
-        index + 1
-      }"/>`,
-  ).join('');
+/** Name of the single sheet every page is written into. */
+export const SHEET_NAME = 'PDF';
+
+function workbookXml(): string {
   return `${XML_HEADER}
 <workbook xmlns="${NS_MAIN}" xmlns:r="${NS_REL}">
-<sheets>${sheets}</sheets>
+<sheets><sheet name="${escapeXml(SHEET_NAME)}" sheetId="1" r:id="rId1"/></sheets>
 </workbook>`;
 }
 
-function contentTypesXml(count: number): string {
-  const overrides = Array.from(
-    { length: count },
-    (_, index) =>
-      `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
-  ).join('');
-  return `${XML_HEADER}
+const CONTENT_TYPES_XML = `${XML_HEADER}
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Default Extension="xml" ContentType="application/xml"/>
 <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
 <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-${overrides}
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
 </Types>`;
-}
 
 const ROOT_RELS = `${XML_HEADER}
 <Relationships xmlns="${NS_PACKAGE_REL}">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`;
 
-function workbookRels(count: number): string {
-  const sheets = Array.from(
-    { length: count },
-    (_, index) =>
-      `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`,
-  ).join('');
-  return `${XML_HEADER}
+const WORKBOOK_RELS = `${XML_HEADER}
 <Relationships xmlns="${NS_PACKAGE_REL}">
-${sheets}
-<Relationship Id="rId${count + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`;
-}
 
 /**
- * Packs one worksheet per page. A PDF page is the natural unit here: a ten page
- * report becomes a ten sheet workbook instead of one meaningless long column.
+ * Packs every page into a single worksheet: pages follow each other top to
+ * bottom, separated by a blank row, so one converted PDF is one flat table the
+ * user can filter, sum and sort without switching sheets.
  */
 export async function packWorkbook(pages: TablePage[]): Promise<ArrayBuffer> {
-  const sheets = pages.length
-    ? pages
-    : [{ width: 0, height: 0, columns: 0, columnWidths: [], rows: [], charCount: 0 }];
-
   const zip = new JSZip();
-  zip.file('[Content_Types].xml', contentTypesXml(sheets.length));
+  zip.file('[Content_Types].xml', CONTENT_TYPES_XML);
   zip.file('_rels/.rels', ROOT_RELS);
-  zip.file('xl/workbook.xml', workbookXml(sheets.length));
-  zip.file('xl/_rels/workbook.xml.rels', workbookRels(sheets.length));
+  zip.file('xl/workbook.xml', workbookXml());
+  zip.file('xl/_rels/workbook.xml.rels', WORKBOOK_RELS);
   zip.file('xl/styles.xml', STYLES_XML);
-  sheets.forEach((page, index) => {
-    zip.file(`xl/worksheets/sheet${index + 1}.xml`, buildSheetXml(page));
-  });
+  zip.file('xl/worksheets/sheet1.xml', buildWorkbookSheetXml(pages));
 
   return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
 }

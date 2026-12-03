@@ -19,6 +19,8 @@ import { recognizeParagraphs, terminateOcrWorker } from './ocr';
 import { analyzePageGraphics, isImageOnlyPage, resolveImageSource, type PageImage } from './pdfImages';
 import { encodeImageSource, type EncodedImage } from './imageEncode';
 import { columnWidthsFor, rowsFromParagraphs, tablePage, type TablePage } from './tableLayout';
+import { rulesFromOperatorList } from './pdfRules';
+import { tablePageFromRules } from './tableDetect';
 import { packWorkbook, XLSX_MIME } from './xlsxBuild';
 import {
   ConvertError,
@@ -353,13 +355,27 @@ async function convertTable(
   for (let index = 1; index <= total; index += 1) {
     throwIfAborted(signal);
     const page = await pdf.getPage(index);
-    const graphics = analyzePageGraphics(await page.getOperatorList(), page.view);
+    const operatorList = await page.getOperatorList();
+    const graphics = analyzePageGraphics(operatorList, page.view);
     const extracted = await extractPage(page, graphics.textColors);
     const hasTextLayer = extracted.charCount > 0 && !graphics.hiddenText;
     const useOcr = options.ocr === 'force' || (options.ocr === 'auto' && !hasTextLayer);
 
     if (hasTextLayer && !useOcr) {
-      pages.push(tablePage(extracted.fragments, extracted.width, extracted.height));
+      const width = extracted.width;
+      const height = extracted.height;
+      // Ruled tables are read from the drawn borders; anything left over (prose,
+      // an unruled block) still goes through the whitespace-based layout.
+      const rules = rulesFromOperatorList(operatorList, (x, y) => {
+        const [px, py] = page.getViewport({ scale: 1 }).convertToViewportPoint(x, y);
+        return [px, py];
+      });
+      pages.push(
+        tablePageFromRules(rules, extracted.fragments, width, height, (leftovers) =>
+          // Prose outside a table is one cell per line, never a merge.
+          tablePage(leftovers, width, height, { mergeSpans: false }),
+        ),
+      );
     } else if (useOcr) {
       report({ page: index, pages: total, phase: 'ocr' });
       const paragraphs = await ocrPage(page, options);
@@ -401,7 +417,6 @@ async function convertTable(
     format: 'xlsx',
     pageCount: total,
     ocrPages,
-    sheetCount: pages.length,
     warnings,
   };
 }

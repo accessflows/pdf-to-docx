@@ -71,6 +71,11 @@ export interface TablePage {
   /** Width of each column, in Excel character units. */
   columnWidths: number[];
   rows: TableRow[];
+  /**
+   * Vertical position of each row (points from the page top), in the same order
+   * as `rows`. Used to weave unruled text back in at the right place.
+   */
+  rowTops?: number[];
   charCount: number;
 }
 
@@ -274,9 +279,15 @@ export function columnWidthsFor(rows: TableRow[], columns: number): number[] {
 /**
  * Places the cells of each line on the grid. Cells arrive in reading order, so a
  * cell that would land on top of the one before it is dropped instead of
- * overwriting it.
+ * overwriting it. With `mergeSpans` off every cell stays in the column it starts
+ * in, which is what prose outside a table needs: a sentence is one cell, not a
+ * merge across the table's columns.
  */
-export function buildTableRows(cellRows: CellBox[][], anchors: ColumnAnchor[]): TableRow[] {
+export function buildTableRows(
+  cellRows: CellBox[][],
+  anchors: ColumnAnchor[],
+  mergeSpans = true,
+): TableRow[] {
   const rows: TableRow[] = [];
 
   for (const cells of cellRows) {
@@ -285,7 +296,9 @@ export function buildTableRows(cellRows: CellBox[][], anchors: ColumnAnchor[]): 
     let occupied = 0;
 
     for (const cell of cells) {
-      const { column, span } = placeCell(cell, anchors);
+      const placedCell = placeCell(cell, anchors);
+      const span = mergeSpans ? placedCell.span : 1;
+      const column = placedCell.column;
       if (column < occupied) continue;
       placed.push({
         column,
@@ -308,11 +321,12 @@ export function tablePage(
   fragments: TextFragment[],
   width: number,
   height: number,
+  options: { mergeSpans?: boolean } = {},
 ): TablePage {
   const lines = groupLines(fragments);
   const cellRows = lines.map((line) => splitLineCells(line));
   const anchors = detectColumns(cellRows.flat());
-  const rows = buildTableRows(cellRows, anchors);
+  const rows = buildTableRows(cellRows, anchors, options.mergeSpans !== false);
 
   return {
     width,
@@ -320,6 +334,8 @@ export function tablePage(
     columns: anchors.length,
     columnWidths: columnWidthsFor(rows, anchors.length),
     rows,
+    // `groupLines` sorts by baseline, so both lists already share one order.
+    rowTops: lines.map((line) => line.baseline),
     charCount: cellRows
       .flat()
       .reduce((total, cell) => total + cell.text.length, 0),

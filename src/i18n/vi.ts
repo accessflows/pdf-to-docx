@@ -82,7 +82,7 @@ const vi: Record<MessageKey, string> = {
 
   'footnote.title': 'Lưu ý:',
   'footnote.body':
-    'file được xử lý bằng JavaScript ngay trên máy bạn. Word: chế độ bố cục gốc giữ từng dòng đúng vị trí như PDF, chế độ văn bản dựng lại đoạn gọn hơn, chế độ hình ảnh giữ trang giống hệt từng pixel. Excel: mỗi trang thành một sheet, ô dữ liệu bám theo các cột của PDF nên bảng biểu, bảng giá, sao kê vẫn đọc được. Trang chỉ có một ảnh lớn (bìa, bản scan) luôn được giữ nguyên dạng ảnh khi ra Word. OCR tải dữ liệu ngôn ngữ (~5–15 MB) từ CDN ở lần dùng đầu tiên.',
+    'file được xử lý bằng JavaScript ngay trên máy bạn. Word: chế độ bố cục gốc giữ từng dòng đúng vị trí như PDF, chế độ văn bản dựng lại đoạn gọn hơn, chế độ hình ảnh giữ trang giống hệt từng pixel. Excel: cả file PDF thành một sheet duy nhất, ô dữ liệu bám theo các cột của PDF nên bảng biểu, bảng giá, sao kê vẫn đọc và lọc được ngay. Trang chỉ có một ảnh lớn (bìa, bản scan) luôn được giữ nguyên dạng ảnh khi ra Word. OCR tải dữ liệu ngôn ngữ (~5–15 MB) từ CDN ở lần dùng đầu tiên.',
 
   'warning.blankPages':
     'Các trang không có lớp văn bản (PDF scan) đã bị bỏ trống: {pages}. Bật OCR để chuyển các trang này.',

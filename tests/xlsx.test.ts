@@ -15,10 +15,13 @@ import {
 } from '../src/core/tableLayout';
 import {
   buildSheetXml,
+  buildWorkbookSheetXml,
   columnName,
   escapeXml,
   packWorkbook,
-  sheetName,
+  sanitizeSheetName,
+  SHEET_NAME,
+  stackPages,
   XLSX_MIME,
 } from '../src/core/xlsxBuild';
 import { convertPdf } from '../src/core/convert';
@@ -444,34 +447,39 @@ describe('xlsx writer', () => {
     expect(xml).not.toContain('<cols>');
   });
 
-  it('packs a workbook with one sheet per page', async () => {
-    const empty = { width: 0, height: 0, columns: 0, columnWidths: [], rows: [], charCount: 0 };
-    const data = await packWorkbook([empty, empty]);
-    const blob = new Blob([data]);
+  it('writes every page into the one sheet, top to bottom', async () => {
+    const page = (text: string) => ({
+      width: 0,
+      height: 0,
+      columns: 1,
+      columnWidths: [10],
+      rows: [{ cells: [{ column: 0, text, span: 1, bold: false }] }],
+      charCount: text.length,
+    });
 
-    expect(blob.type).toBe('');
+    const data = await packWorkbook([page('Trang mot'), page('Trang hai')]);
     const zip = await JSZip.loadAsync(data);
-    expect(Object.keys(zip.files)).toEqual(
-      expect.arrayContaining([
-        '[Content_Types].xml',
-        '_rels/.rels',
-        'xl/workbook.xml',
-        'xl/_rels/workbook.xml.rels',
-        'xl/styles.xml',
-        'xl/worksheets/sheet1.xml',
-        'xl/worksheets/sheet2.xml',
-      ]),
+
+    // Exactly one worksheet, however many pages went in.
+    const sheets = Object.keys(zip.files).filter(
+      (name) => name.startsWith('xl/worksheets/') && !zip.files[name].dir,
     );
+    expect(sheets).toEqual(['xl/worksheets/sheet1.xml']);
+
+    const sheet = await zip.file('xl/worksheets/sheet1.xml')!.async('string');
+    // Page 1 in row 1, a blank row, then page 2 in row 3.
+    expect(sheet).toContain('<c r="A1" t="inlineStr"><is><t>Trang mot</t></is></c>');
+    expect(sheet).toContain('<c r="A3" t="inlineStr"><is><t>Trang hai</t></is></c>');
 
     const workbook = await zip.file('xl/workbook.xml')!.async('string');
-    expect(workbook).toContain('name="Page 1"');
-    expect(workbook).toContain('name="Page 2"');
+    expect(workbook).toContain(`name="${SHEET_NAME}"`);
+    expect(workbook.match(/<sheet /g)).toHaveLength(1);
 
     const types = await zip.file('[Content_Types].xml')!.async('string');
-    expect(types).toContain('/xl/worksheets/sheet2.xml');
+    expect(types).not.toContain('sheet2.xml');
 
     const rels = await zip.file('xl/_rels/workbook.xml.rels')!.async('string');
-    expect(rels).toContain('worksheets/sheet2.xml');
+    expect(rels).toContain('worksheets/sheet1.xml');
     expect(rels).toContain('Target="styles.xml"');
   });
 
@@ -482,9 +490,61 @@ describe('xlsx writer', () => {
   });
 
   it('sanitises sheet names', () => {
-    expect(sheetName(0)).toBe('Page 1');
-    expect(sheetName(11)).toHaveLength(7);
-    expect(sheetName(11)).toBe('Page 12');
+    expect(sanitizeSheetName('Page 1')).toBe('Page 1');
+    expect(sanitizeSheetName('a/b:c*d?e[f]g\\h')).toBe('a-b-c-d-e-f-g-h');
+    expect(sanitizeSheetName('')).toBe('Sheet1');
+    expect(sanitizeSheetName('   ')).toBe('Sheet1');
+    expect(sanitizeSheetName('x'.repeat(40))).toHaveLength(31);
+  });
+
+  it('widens a column to fit the widest page', () => {
+    const stacked = stackPages([
+      {
+        width: 0,
+        height: 0,
+        columns: 1,
+        columnWidths: [10],
+        rows: [{ cells: [{ column: 0, text: 'a', span: 1, bold: false }] }],
+        charCount: 1,
+      },
+      {
+        width: 0,
+        height: 0,
+        columns: 1,
+        columnWidths: [30],
+        rows: [{ cells: [{ column: 0, text: 'b', span: 1, bold: false }] }],
+        charCount: 1,
+      },
+    ]);
+
+    expect(stacked.columnWidths).toEqual([30]);
+    // Two pages of one row, plus the gap between them.
+    expect(stacked.rows).toHaveLength(3);
+  });
+
+  it('keeps merge ranges in sheet coordinates across pages', () => {
+    const xml = buildWorkbookSheetXml([
+      {
+        width: 0,
+        height: 0,
+        columns: 3,
+        columnWidths: [10, 10, 10],
+        rows: [{ cells: [{ column: 0, text: 'Tong', span: 2, bold: false }] }],
+        charCount: 4,
+      },
+      {
+        width: 0,
+        height: 0,
+        columns: 3,
+        columnWidths: [10, 10, 10],
+        rows: [{ cells: [{ column: 1, text: 'Cong', span: 2, bold: false }] }],
+        charCount: 4,
+      },
+    ]);
+
+    // Page 1 merges A1:B1, page 2 lands in row 3 and merges B3:C3.
+    expect(xml).toContain('<mergeCell ref="A1:B1"/>');
+    expect(xml).toContain('<mergeCell ref="B3:C3"/>');
   });
 });
 
@@ -511,7 +571,6 @@ describe('convertPdf (xlsx format)', () => {
     expect(result.format).toBe('xlsx');
     expect(result.blob.type).toBe(XLSX_MIME);
     expect(result.pageCount).toBe(1);
-    expect(result.sheetCount).toBe(1);
     expect(result.warnings).toEqual([]);
 
     const xml = await sheetXml(result.blob);
@@ -524,7 +583,7 @@ describe('convertPdf (xlsx format)', () => {
     expect(xml).toContain('<c r="C3"');
   });
 
-  it('ignores the Word-only modes and keeps every page as a sheet', async () => {
+  it('ignores the Word-only modes and keeps every page on the one sheet', async () => {
     const pdf = createTestPdf([
       [{ text: 'Trang mot', x: 72, y: PAGE_HEIGHT - 80, size: 12 }],
       [{ text: 'Trang hai', x: 72, y: PAGE_HEIGHT - 80, size: 12 }],
@@ -536,12 +595,14 @@ describe('convertPdf (xlsx format)', () => {
       options: { ...DEFAULT_OPTIONS, format: 'xlsx', mode: 'layout', ocr: 'off' },
     });
 
-    expect(result.sheetCount).toBe(2);
-    expect(await sheetXml(result.blob, 1)).toContain('Trang mot');
-    expect(await sheetXml(result.blob, 2)).toContain('Trang hai');
+    // One file, one sheet, both pages in it, in page order.
+    const xml = await sheetXml(result.blob);
+    expect(xml).toContain('Trang mot');
+    expect(xml).toContain('Trang hai');
+    expect(xml.indexOf('Trang mot')).toBeLessThan(xml.indexOf('Trang hai'));
   });
 
-  it('warns about pages without text and keeps their sheet', async () => {
+  it('warns about pages without text and keeps the text of the others', async () => {
     const pdf = createTestPdf([[], [{ text: 'Co chu', x: 72, y: PAGE_HEIGHT - 80, size: 12 }]]);
 
     const result = await convertPdf({
@@ -550,7 +611,6 @@ describe('convertPdf (xlsx format)', () => {
     });
 
     expect(result.warnings).toEqual([{ code: 'blank-pages', pages: [1] }]);
-    expect(result.sheetCount).toBe(2);
-    expect(await sheetXml(result.blob, 2)).toContain('Co chu');
+    expect(await sheetXml(result.blob)).toContain('Co chu');
   });
 });

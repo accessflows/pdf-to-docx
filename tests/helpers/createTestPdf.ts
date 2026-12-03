@@ -1,8 +1,4 @@
-/**
- * Minimal PDF writer used by tests: produces a text-only PDF (Helvetica) with
- * one content stream per page, so the conversion pipeline can be exercised
- * without shipping binary fixtures.
- */
+/** Minimal PDF writer for tests: text lines plus stroked/filled vector paths. */
 
 export interface PdfTextLine {
   text: string;
@@ -16,6 +12,20 @@ export interface PdfTextLine {
   color?: [number, number, number];
 }
 
+/** A rectangle or hairline on the page; coordinates are PDF user space. */
+export interface PdfRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** `stroke` draws the outline (table rules), `fill` paints a solid block. */
+  mode?: 'stroke' | 'fill';
+  /** Line width in points, for strokes. */
+  lineWidth?: number;
+  /** Fill colour, 0..1 RGB. */
+  color?: [number, number, number];
+}
+
 const PAGE_WIDTH = 595;
 const PAGE_HEIGHT = 842;
 
@@ -23,16 +33,49 @@ function escapeText(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
 
-function contentStream(lines: PdfTextLine[]): string {
-  const commands = lines.map((line) => {
+function contentStream(lines: PdfTextLine[], rects: PdfRect[] = []): string {
+  const commands: string[] = [];
+
+  for (const rect of rects) {
+    const color = rect.color ? `${rect.color.join(' ')} rg\n` : '';
+    // A zero extent means a hairline, which real PDFs draw with `m`/`l`.
+    if (rect.height === 0) {
+      const width = rect.lineWidth ?? 1;
+      commands.push(
+        `${color}${width} w\n${rect.x} ${rect.y} m ${rect.x + rect.width} ${rect.y} l S`,
+      );
+    } else if (rect.width === 0) {
+      const width = rect.lineWidth ?? 1;
+      commands.push(
+        `${color}${width} w\n${rect.x} ${rect.y} m ${rect.x} ${rect.y + rect.height} l S`,
+      );
+    } else if (rect.mode === 'fill') {
+      commands.push(
+        `${color}${rect.x} ${rect.y} ${rect.width} ${rect.height} re f`,
+      );
+    } else {
+      const width = rect.lineWidth ?? 1;
+      commands.push(
+        `${color}${width} w\n${rect.x} ${rect.y} ${rect.width} ${rect.height} re S`,
+      );
+    }
+  }
+
+  for (const line of lines) {
     const font = line.bold ? '/F2' : '/F1';
     const color = line.color ? `${line.color.join(' ')} rg\n` : '';
-    return `${color}BT ${font} ${line.size} Tf ${line.x} ${line.y} Td (${escapeText(line.text)}) Tj ET`;
-  });
+    commands.push(
+      `${color}BT ${font} ${line.size} Tf ${line.x} ${line.y} Td (${escapeText(line.text)}) Tj ET`,
+    );
+  }
+
   return commands.join('\n');
 }
 
-export function createTestPdf(pages: PdfTextLine[][], options: { rotate?: number } = {}): Uint8Array {
+export function createTestPdf(
+  pages: PdfTextLine[][],
+  options: { rotate?: number; rects?: PdfRect[][] } = {},
+): Uint8Array {
   const objects: string[] = [];
 
   const pageIds = pages.map((_, index) => 5 + index * 2);
@@ -48,7 +91,7 @@ export function createTestPdf(pages: PdfTextLine[][], options: { rotate?: number
 
   pages.forEach((lines, index) => {
     const contentId = 6 + index * 2;
-    const stream = contentStream(lines);
+    const stream = contentStream(lines, options.rects?.[index] ?? []);
     objects.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}]${rotation} ` +
         `/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`,

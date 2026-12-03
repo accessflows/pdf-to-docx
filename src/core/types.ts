@@ -94,8 +94,6 @@ export interface ConvertResult {
   format: OutputFormat;
   pageCount: number;
   ocrPages: number;
-  /** Pages written into a spreadsheet, when the format is XLSX. */
-  sheetCount?: number;
   warnings: ConvertWarning[];
 }
 
