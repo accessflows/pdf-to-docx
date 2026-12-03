@@ -1,10 +1,12 @@
 import type { MessageKey } from './en';
 
 const ja: Record<MessageKey, string> = {
-  'app.title': 'PDF → DOCX · 端末上でそのまま変換',
+  'app.title': 'PDF → DOCX / XLSX · 端末上でそのまま変換',
+  'app.titleDocx': 'PDF → DOCX',
+  'app.titleXlsx': 'PDF → XLSX',
   'app.badge': '100% 端末上で処理',
   'app.tagline':
-    'ブラウザ上で複数の PDF をまとめて Word に変換します。ファイルがサーバーに送信されることはありません。',
+    'ブラウザ上で複数の PDF をまとめて Word または Excel に変換します。ファイルがサーバーに送信されることはありません。',
 
   'drop.title': 'ここに PDF ファイルをドラッグ＆ドロップ',
   'drop.or': 'または',
@@ -12,12 +14,16 @@ const ja: Record<MessageKey, string> = {
   'drop.suffix': '— 複数ファイルやフォルダーごと選択できます',
 
   'field.language': '言語',
+  'field.format': '変換先',
   'field.mode': '変換モード',
   'field.imageScale': '画像の解像度',
   'field.ocr': 'スキャン PDF の OCR',
   'field.ocrLangs': 'OCR の言語',
   'field.columns': '2 段組を検出',
   'field.autoStart': 'ファイル追加時に自動変換',
+
+  'format.docx': 'Word（.docx）',
+  'format.xlsx': 'Excel（.xlsx）',
 
   'mode.text': 'テキスト（編集可能）',
   'mode.layout': '元のレイアウト（位置を固定）',
@@ -46,8 +52,8 @@ const ja: Record<MessageKey, string> = {
   'action.downloadAll': 'すべてダウンロード（.zip）',
   'action.zipping': '圧縮中…',
   'action.clear': 'リストをクリア',
-  'action.download': '.docx をダウンロード',
-  'action.downloadPages': '.docx をダウンロード（{pages}）',
+  'action.download': '.{ext} をダウンロード',
+  'action.downloadPages': '.{ext} をダウンロード（{pages}）',
   'action.retry': '再試行',
   'action.remove': '削除',
 
@@ -67,7 +73,7 @@ const ja: Record<MessageKey, string> = {
   'progress.reading': '{page}/{pages} ページを読み込み中',
   'progress.ocr': '{page}/{pages} ページを OCR 中',
   'progress.render': '{page}/{pages} ページを描画中',
-  'progress.write': 'DOCX を書き出し中…',
+  'progress.write': '.{ext} を書き出し中…',
 
   'batch.converting': '変換中 {done}/{total} · {percent}%',
 
@@ -76,7 +82,7 @@ const ja: Record<MessageKey, string> = {
 
   'footnote.title': 'ご注意:',
   'footnote.body':
-    'ファイルはお使いの端末上で JavaScript により処理されます。元のレイアウトは各行を PDF と同じ位置に固定し、テキストモードは段落を整えて作り直し、画像モードはページを 1 ピクセルも違わず保持します。1 枚の大きな画像だけのページ（表紙・スキャン）は常に画像として保持されます。OCR は初回のみ言語データ（約 5〜15 MB）を CDN からダウンロードします。',
+    'ファイルはお使いの端末上で JavaScript により処理されます。Word：元のレイアウトは各行を PDF と同じ位置に固定し、テキストモードは段落を整えて作り直し、画像モードはページを 1 ピクセルも違わず保持します。Excel：各ページが 1 つのシートになり、PDF の列に沿ってセルが並ぶので、表や価格表、明細もそのまま読めます。1 枚の大きな画像だけのページ（表紙・スキャン）は Word 出力では画像として保持されます。OCR は初回のみ言語データ（約 5〜15 MB）を CDN からダウンロードします。',
 
   'warning.blankPages':
     'テキストレイヤーのないページ（スキャン PDF）は空欄になりました: {pages}。OCR を有効にすると変換できます。',

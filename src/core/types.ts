@@ -3,7 +3,18 @@ import { DEFAULT_LOCALE, type Locale } from '../i18n';
 export type ConvertMode = 'text' | 'layout' | 'visual';
 export type OcrMode = 'off' | 'auto' | 'force';
 
+/** What the user wants back: a Word document or a spreadsheet. */
+export type OutputFormat = 'docx' | 'xlsx';
+
+/** File extension offered for each output format. */
+export const FORMAT_EXTENSIONS: Record<OutputFormat, string> = {
+  docx: 'docx',
+  xlsx: 'xlsx',
+};
+
 export interface ConvertOptions {
+  /** Word document or spreadsheet. Spreadsheets ignore `mode` / `imageScale`. */
+  format: OutputFormat;
   /**
    * `text` rebuilds editable paragraphs, `layout` keeps every line where the PDF
    * had it, `visual` embeds one image per page.
@@ -23,6 +34,7 @@ export interface ConvertOptions {
 }
 
 export const DEFAULT_OPTIONS: ConvertOptions = {
+  format: 'docx',
   mode: 'text',
   imageScale: 2,
   ocr: 'auto',
@@ -31,6 +43,10 @@ export const DEFAULT_OPTIONS: ConvertOptions = {
   autoStart: true,
   locale: DEFAULT_LOCALE,
 };
+
+export function isOutputFormat(value: unknown): value is OutputFormat {
+  return value === 'docx' || value === 'xlsx';
+}
 
 /** OCR language combinations offered in the interface. */
 export const OCR_LANGS = ['vie+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng', 'rus+eng', 'eng'];
@@ -74,8 +90,12 @@ export class ConvertError extends Error {
 
 export interface ConvertResult {
   blob: Blob;
+  /** Format of `blob`; the download name uses it. */
+  format: OutputFormat;
   pageCount: number;
   ocrPages: number;
+  /** Pages written into a spreadsheet, when the format is XLSX. */
+  sheetCount?: number;
   warnings: ConvertWarning[];
 }
 

@@ -1,10 +1,12 @@
 import type { MessageKey } from './en';
 
 const ru: Record<MessageKey, string> = {
-  'app.title': 'PDF → DOCX · конвертация прямо на вашем устройстве',
+  'app.title': 'PDF → DOCX / XLSX · конвертация прямо на вашем устройстве',
+  'app.titleDocx': 'PDF → DOCX',
+  'app.titleXlsx': 'PDF → XLSX',
   'app.badge': '100% на вашем устройстве',
   'app.tagline':
-    'Конвертируйте несколько PDF в Word сразу, прямо в браузере. Файлы не отправляются на сервер.',
+    'Конвертируйте несколько PDF в Word или Excel сразу, прямо в браузере. Файлы не отправляются на сервер.',
 
   'drop.title': 'Перетащите файлы PDF сюда',
   'drop.or': 'или',
@@ -12,12 +14,16 @@ const ru: Record<MessageKey, string> = {
   'drop.suffix': '— можно выбрать несколько файлов или целую папку',
 
   'field.language': 'Язык',
+  'field.format': 'Конвертировать в',
   'field.mode': 'Режим конвертации',
   'field.imageScale': 'Качество изображения',
   'field.ocr': 'OCR для сканированных PDF',
   'field.ocrLangs': 'Языки OCR',
   'field.columns': 'Определять две колонки',
   'field.autoStart': 'Начинать конвертацию сразу после добавления файлов',
+
+  'format.docx': 'Word (.docx)',
+  'format.xlsx': 'Excel (.xlsx)',
 
   'mode.text': 'Текст (редактируемый)',
   'mode.layout': 'Точная вёрстка (по координатам)',
@@ -46,8 +52,8 @@ const ru: Record<MessageKey, string> = {
   'action.downloadAll': 'Скачать все (.zip)',
   'action.zipping': 'Сжатие…',
   'action.clear': 'Очистить список',
-  'action.download': 'Скачать .docx',
-  'action.downloadPages': 'Скачать .docx ({pages})',
+  'action.download': 'Скачать .{ext}',
+  'action.downloadPages': 'Скачать .{ext} ({pages})',
   'action.retry': 'Повторить',
   'action.remove': 'Удалить',
 
@@ -67,7 +73,7 @@ const ru: Record<MessageKey, string> = {
   'progress.reading': 'Чтение страницы {page}/{pages}',
   'progress.ocr': 'OCR страницы {page}/{pages}',
   'progress.render': 'Отрисовка страницы {page}/{pages}',
-  'progress.write': 'Запись DOCX…',
+  'progress.write': 'Запись .{ext}…',
 
   'batch.converting': 'Конвертация {done}/{total} · {percent}%',
 
@@ -76,7 +82,7 @@ const ru: Record<MessageKey, string> = {
 
   'footnote.title': 'Примечание:',
   'footnote.body':
-    'файлы обрабатываются JavaScript на вашем устройстве. Точная вёрстка оставляет каждую строку на её месте из PDF, текстовый режим пересобирает более аккуратные абзацы, а режим изображений сохраняет страницы пиксель в пиксель. Страницы из одной большой картинки (обложки, сканы) всегда сохраняются как изображение. В первый раз OCR скачивает языковые данные (~5–15 МБ) с CDN.',
+    'файлы обрабатываются JavaScript на вашем устройстве. Word: точная вёрстка оставляет каждую строку на её месте из PDF, текстовый режим пересобирает более аккуратные абзацы, а режим изображений сохраняет страницы пиксель в пиксель. Excel: каждая страница становится отдельным листом, а ячейки встают по колонкам PDF, поэтому таблицы, прайс-листы и выписки остаются читаемыми. Страницы из одной большой картинки (обложки, сканы) при экспорте в Word сохраняются как изображение. В первый раз OCR скачивает языковые данные (~5–15 МБ) с CDN.',
 
   'warning.blankPages':
     'Страницы без текстового слоя (скан) оставлены пустыми: {pages}. Включите OCR, чтобы их преобразовать.',

@@ -1,10 +1,12 @@
 import type { MessageKey } from './en';
 
 const vi: Record<MessageKey, string> = {
-  'app.title': 'PDF → DOCX · chuyển đổi ngay trên máy bạn',
+  'app.title': 'PDF → DOCX / XLSX · chuyển đổi ngay trên máy bạn',
+  'app.titleDocx': 'PDF → DOCX',
+  'app.titleXlsx': 'PDF → XLSX',
   'app.badge': '100% trên máy bạn',
   'app.tagline':
-    'Chuyển nhiều file PDF sang Word cùng lúc, ngay trong trình duyệt. File không được tải lên server nào.',
+    'Chuyển nhiều file PDF sang Word hoặc Excel cùng lúc, ngay trong trình duyệt. File không được tải lên server nào.',
 
   'drop.title': 'Kéo & thả file PDF vào đây',
   'drop.or': 'hoặc',
@@ -12,12 +14,16 @@ const vi: Record<MessageKey, string> = {
   'drop.suffix': '— chọn được nhiều file, kể cả cả thư mục',
 
   'field.language': 'Ngôn ngữ',
+  'field.format': 'Chuyển sang',
   'field.mode': 'Chế độ chuyển',
   'field.imageScale': 'Độ nét ảnh',
   'field.ocr': 'OCR cho PDF scan',
   'field.ocrLangs': 'Ngôn ngữ OCR',
   'field.columns': 'Nhận diện bố cục 2 cột',
   'field.autoStart': 'Tự động chuyển khi thêm file',
+
+  'format.docx': 'Word (.docx)',
+  'format.xlsx': 'Excel (.xlsx)',
 
   'mode.text': 'Văn bản (sửa được)',
   'mode.layout': 'Bố cục gốc (neo tuyệt đối)',
@@ -46,8 +52,8 @@ const vi: Record<MessageKey, string> = {
   'action.downloadAll': 'Tải tất cả (.zip)',
   'action.zipping': 'Đang nén…',
   'action.clear': 'Xóa danh sách',
-  'action.download': 'Tải .docx',
-  'action.downloadPages': 'Tải .docx ({pages})',
+  'action.download': 'Tải .{ext}',
+  'action.downloadPages': 'Tải .{ext} ({pages})',
   'action.retry': 'Thử lại',
   'action.remove': 'Xóa',
 
@@ -67,7 +73,7 @@ const vi: Record<MessageKey, string> = {
   'progress.reading': 'Đọc trang {page}/{pages}',
   'progress.ocr': 'OCR trang {page}/{pages}',
   'progress.render': 'Dựng ảnh trang {page}/{pages}',
-  'progress.write': 'Đang ghi file DOCX…',
+  'progress.write': 'Đang ghi file .{ext}…',
 
   'batch.converting': 'Đang chuyển đổi {done}/{total} file · {percent}%',
 
@@ -76,7 +82,7 @@ const vi: Record<MessageKey, string> = {
 
   'footnote.title': 'Lưu ý:',
   'footnote.body':
-    'file được xử lý bằng JavaScript ngay trên máy bạn. Chế độ bố cục gốc giữ từng dòng đúng vị trí như PDF, chế độ văn bản dựng lại đoạn gọn hơn, chế độ hình ảnh giữ trang giống hệt từng pixel. Trang chỉ có một ảnh lớn (bìa, bản scan) luôn được giữ nguyên dạng ảnh. OCR tải dữ liệu ngôn ngữ (~5–15 MB) từ CDN ở lần dùng đầu tiên.',
+    'file được xử lý bằng JavaScript ngay trên máy bạn. Word: chế độ bố cục gốc giữ từng dòng đúng vị trí như PDF, chế độ văn bản dựng lại đoạn gọn hơn, chế độ hình ảnh giữ trang giống hệt từng pixel. Excel: mỗi trang thành một sheet, ô dữ liệu bám theo các cột của PDF nên bảng biểu, bảng giá, sao kê vẫn đọc được. Trang chỉ có một ảnh lớn (bìa, bản scan) luôn được giữ nguyên dạng ảnh khi ra Word. OCR tải dữ liệu ngôn ngữ (~5–15 MB) từ CDN ở lần dùng đầu tiên.',
 
   'warning.blankPages':
     'Các trang không có lớp văn bản (PDF scan) đã bị bỏ trống: {pages}. Bật OCR để chuyển các trang này.',

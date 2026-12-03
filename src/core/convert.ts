@@ -18,6 +18,8 @@ import { releaseCanvas, renderPageToCanvas, renderPageToPng } from './renderPage
 import { recognizeParagraphs, terminateOcrWorker } from './ocr';
 import { analyzePageGraphics, isImageOnlyPage, resolveImageSource, type PageImage } from './pdfImages';
 import { encodeImageSource, type EncodedImage } from './imageEncode';
+import { columnWidthsFor, rowsFromParagraphs, tablePage, type TablePage } from './tableLayout';
+import { packWorkbook, XLSX_MIME } from './xlsxBuild';
 import {
   ConvertError,
   DOCX_MIME,
@@ -95,6 +97,7 @@ async function convertVisual(
   const data = await packDocument(buildVisualDocument(pages));
   return {
     blob: new Blob([data], { type: DOCX_MIME }),
+    format: 'docx',
     pageCount: total,
     ocrPages: 0,
     warnings: [],
@@ -238,6 +241,7 @@ async function convertText(
   const data = await packDocument(buildTextDocument(pages));
   return {
     blob: new Blob([data], { type: DOCX_MIME }),
+    format: 'docx',
     pageCount: total,
     ocrPages,
     warnings,
@@ -323,8 +327,81 @@ async function convertLayout(
   const data = await packDocument(buildLayoutDocument(pages));
   return {
     blob: new Blob([data], { type: DOCX_MIME }),
+    format: 'docx',
     pageCount: total,
     ocrPages: ocrPageNumbers.length,
+    warnings,
+  };
+}
+
+/**
+ * Spreadsheet output: every PDF page becomes one sheet, and the cell grid comes
+ * from where the text actually sits on the page (tables, price lists, reports).
+ */
+async function convertTable(
+  pdf: PDFDocumentProxy,
+  options: ConvertOptions,
+  report: (progress: ConvertProgress) => void,
+  signal?: AbortSignal,
+): Promise<ConvertResult> {
+  const total = pdf.numPages;
+  const pages: TablePage[] = [];
+  const blankPages: number[] = [];
+  const ocrPageNumbers: number[] = [];
+  let ocrPages = 0;
+
+  for (let index = 1; index <= total; index += 1) {
+    throwIfAborted(signal);
+    const page = await pdf.getPage(index);
+    const graphics = analyzePageGraphics(await page.getOperatorList(), page.view);
+    const extracted = await extractPage(page, graphics.textColors);
+    const hasTextLayer = extracted.charCount > 0 && !graphics.hiddenText;
+    const useOcr = options.ocr === 'force' || (options.ocr === 'auto' && !hasTextLayer);
+
+    if (hasTextLayer && !useOcr) {
+      pages.push(tablePage(extracted.fragments, extracted.width, extracted.height));
+    } else if (useOcr) {
+      report({ page: index, pages: total, phase: 'ocr' });
+      const paragraphs = await ocrPage(page, options);
+      if (paragraphs.length) {
+        ocrPages += 1;
+        ocrPageNumbers.push(index);
+        const rows = rowsFromParagraphs(paragraphs);
+        pages.push({
+          width: extracted.width,
+          height: extracted.height,
+          columns: 1,
+          columnWidths: columnWidthsFor(rows, 1),
+          rows,
+          charCount: paragraphs.reduce((sum, text) => sum + text.length, 0),
+        });
+      } else {
+        blankPages.push(index);
+        pages.push({ ...tablePage([], extracted.width, extracted.height) });
+      }
+    } else {
+      blankPages.push(index);
+      pages.push(tablePage([], extracted.width, extracted.height));
+    }
+
+    page.cleanup();
+    report({ page: index, pages: total, phase: index === total ? 'write' : 'text' });
+    await yieldToEventLoop();
+  }
+
+  throwIfAborted(signal);
+  const warnings: ConvertWarning[] = [];
+  if (blankPages.length) warnings.push({ code: 'blank-pages', pages: blankPages });
+  if (ocrPages) warnings.push({ code: 'ocr-pages', pages: ocrPageNumbers });
+
+  report({ page: total, pages: total, phase: 'write' });
+  const data = await packWorkbook(pages);
+  return {
+    blob: new Blob([data], { type: XLSX_MIME }),
+    format: 'xlsx',
+    pageCount: total,
+    ocrPages,
+    sheetCount: pages.length,
     warnings,
   };
 }
@@ -349,6 +426,7 @@ export async function convertPdf({
   }
 
   try {
+    if (options.format === 'xlsx') return await convertTable(pdf, options, report, signal);
     if (options.mode === 'visual') return await convertVisual(pdf, options, report, signal);
     if (options.mode === 'layout') return await convertLayout(pdf, options, report, signal);
     return await convertText(pdf, options, report, signal);

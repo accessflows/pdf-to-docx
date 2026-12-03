@@ -1,10 +1,12 @@
 import type { MessageKey } from './en';
 
 const ko: Record<MessageKey, string> = {
-  'app.title': 'PDF → DOCX · 내 기기에서 바로 변환',
+  'app.title': 'PDF → DOCX / XLSX · 내 기기에서 바로 변환',
+  'app.titleDocx': 'PDF → DOCX',
+  'app.titleXlsx': 'PDF → XLSX',
   'app.badge': '100% 내 기기에서 처리',
   'app.tagline':
-    '브라우저에서 여러 PDF를 한 번에 Word로 변환합니다. 파일은 서버로 업로드되지 않습니다.',
+    '브라우저에서 여러 PDF를 한 번에 Word 또는 Excel로 변환합니다. 파일은 서버로 업로드되지 않습니다.',
 
   'drop.title': '여기에 PDF 파일을 끌어다 놓으세요',
   'drop.or': '또는',
@@ -12,12 +14,16 @@ const ko: Record<MessageKey, string> = {
   'drop.suffix': '— 여러 파일이나 폴더 전체를 선택할 수 있습니다',
 
   'field.language': '언어',
+  'field.format': '변환 대상',
   'field.mode': '변환 모드',
   'field.imageScale': '이미지 해상도',
   'field.ocr': '스캔 PDF OCR',
   'field.ocrLangs': 'OCR 언어',
   'field.columns': '2단 레이아웃 감지',
   'field.autoStart': '파일을 추가하면 자동으로 변환',
+
+  'format.docx': 'Word(.docx)',
+  'format.xlsx': 'Excel(.xlsx)',
 
   'mode.text': '텍스트(편집 가능)',
   'mode.layout': '원본 레이아웃(위치 고정)',
@@ -46,8 +52,8 @@ const ko: Record<MessageKey, string> = {
   'action.downloadAll': '모두 다운로드(.zip)',
   'action.zipping': '압축 중…',
   'action.clear': '목록 지우기',
-  'action.download': '.docx 다운로드',
-  'action.downloadPages': '.docx 다운로드({pages})',
+  'action.download': '.{ext} 다운로드',
+  'action.downloadPages': '.{ext} 다운로드({pages})',
   'action.retry': '다시 시도',
   'action.remove': '삭제',
 
@@ -67,7 +73,7 @@ const ko: Record<MessageKey, string> = {
   'progress.reading': '{page}/{pages} 페이지 읽는 중',
   'progress.ocr': '{page}/{pages} 페이지 OCR 중',
   'progress.render': '{page}/{pages} 페이지 렌더링 중',
-  'progress.write': 'DOCX 쓰는 중…',
+  'progress.write': '.{ext} 쓰는 중…',
 
   'batch.converting': '변환 중 {done}/{total} · {percent}%',
 
@@ -76,7 +82,7 @@ const ko: Record<MessageKey, string> = {
 
   'footnote.title': '참고:',
   'footnote.body':
-    '파일은 내 기기에서 JavaScript로 처리됩니다. 원본 레이아웃은 각 줄을 PDF와 같은 위치에 고정하고, 텍스트 모드는 문단을 깔끔하게 다시 만들며, 이미지 모드는 페이지를 픽셀 단위로 그대로 유지합니다. 한 장의 큰 이미지로만 이루어진 페이지(표지, 스캔)는 항상 이미지로 유지됩니다. OCR은 처음 사용할 때 언어 데이터(약 5~15MB)를 CDN에서 내려받습니다.',
+    '파일은 내 기기에서 JavaScript로 처리됩니다. Word: 원본 레이아웃은 각 줄을 PDF와 같은 위치에 고정하고, 텍스트 모드는 문단을 깔끔하게 다시 만들며, 이미지 모드는 페이지를 픽셀 단위로 그대로 유지합니다. Excel: 페이지마다 시트 하나가 만들어지고 PDF의 열 위치를 따라 셀이 배치되므로 표, 가격표, 거래명세서도 그대로 읽을 수 있습니다. 한 장의 큰 이미지로만 이루어진 페이지(표지, 스캔)는 Word로 내보낼 때 이미지로 유지됩니다. OCR은 처음 사용할 때 언어 데이터(약 5~15MB)를 CDN에서 내려받습니다.',
 
   'warning.blankPages':
     '텍스트 레이어가 없는 페이지(스캔 PDF)는 비어 있습니다: {pages}. OCR을 켜면 변환할 수 있습니다.',

@@ -1,14 +1,17 @@
-# PDF → DOCX (chạy hoàn toàn trên máy người dùng)
+# PDF → DOCX / XLSX (chạy hoàn toàn trên máy người dùng)
 
-Trang web tĩnh chuyển PDF sang DOCX **ngay trong trình duyệt**: file không được upload lên server nào,
+Trang web tĩnh chuyển PDF sang **DOCX hoặc XLSX ngay trong trình duyệt**: file không được upload lên server nào,
 không cần backend, chạy được offline sau lần tải đầu.
 
 ## Tính năng
 
+- **Chọn định dạng đầu ra**: Word (`.docx`) hoặc Excel (`.xlsx`) — ô "Chuyển sang" ngay trên hàng tuỳ chọn,
+  lưu vào `localStorage`. Chọn Excel thì các tuỳ chọn chỉ dành cho Word (chế độ chuyển, độ nét ảnh, nhận diện
+  2 cột) tự ẩn đi; nút tải, tên file và ZIP đều đổi đuôi theo định dạng của từng file.
 - **Nhiều file cùng lúc**: kéo & thả (kể cả cả thư mục), hàng đợi chạy song song có giới hạn theo số core CPU.
   Tự động chuyển khi thêm file (có thể tắt); nút chính đổi thành "Chuyển đổi lại" khi mọi file đã xong,
   và luôn có thanh tiến trình tổng + % từng file.
-- **Ba chế độ chuyển**
+- **Ba chế độ chuyển Word**
   - `Bố cục gốc (neo tuyệt đối)`: giữ **từng dòng chữ và từng ảnh đúng toạ độ** trong PDF
     (mỗi dòng là một `w:framePr` neo theo trang, ảnh là floating picture `behindDoc`), nên DOCX trông
     gần như bản gốc mà chữ vẫn sửa được. Đo trên `sample.pdf` rồi xuất lại bằng Word: lệch **0,0–0,2 pt**
@@ -20,12 +23,20 @@ không cần backend, chạy được offline sau lần tải đầu.
   Ở cả ba chế độ, trang chỉ có một ảnh lớn (bìa sách, trang scan) được giữ nguyên cả trang dưới dạng ảnh.
   Chữ được giữ cả **màu**, đậm/nghiêng, tên font; ảnh mask 1-bit (scan đen/trắng) và trang bị `/Rotate`
   (scan ngang, sách khổ ngang) cũng được xử lý đúng.
+- **Chế độ Excel** (`.xlsx`): mỗi trang PDF thành **một sheet**, mỗi dòng chữ thành **một hàng**, và mỗi
+  khoảng trống ngang lớn trên dòng thành **ranh giới ô** — nhờ vậy bảng biểu, bảng giá, sao kê giữ được cột
+  thay vì dồn thành một cột chữ dài. Cột được dò trên toàn trang (ô hẹp định nghĩa lưới trước để một tiêu đề
+  chạy ngang không nuốt mất bảng), ô nào phủ gần kín nhiều cột thì được **merge** đúng số cột đó, độ rộng cột
+  tính theo nội dung dài nhất (chữ CJK tính gấp đôi). Số được ghi dạng **giá trị số** để tính toán được ngay;
+  trường hợp mơ hồ (`1,234` = 1234 hay 1.234?), số có số 0 đứng đầu (mã đơn, SĐT) và số quá 15 chữ số
+  được giữ nguyên dạng text để không làm sai dữ liệu. Chữ đậm của tiêu đề được giữ, ô dài thì bật wrap.
+  Sheet không lưu được hình ảnh nên trang scan/bìa đi qua OCR (nếu bật) hoặc để trống kèm cảnh báo.
 - **OCR cho PDF scan** (tesseract.js): tự động nhận dạng trang không có lớp văn bản, chọn được bộ ngôn ngữ
   Anh / Việt / Trung / Nhật / Hàn / Nga (mỗi ngôn ngữ ghép với tiếng Anh để nhận đúng ký tự Latin).
-  Trang scan/bìa bị phủ kín bởi một ảnh được giữ nguyên dạng ảnh thay vì OCR (chọn "Luôn chạy OCR" để ép).
-- **Nhận diện bố cục 2 cột** (có thể tắt).
+  Trang scan/bìa bị phủ kín bởi một ảnh được giữ nguyên dạng ảnh thay vì OCR khi ra Word (chọn "Luôn chạy OCR" để ép).
+- **Nhận diện bố cục 2 cột** (có thể tắt, chỉ áp dụng cho Word).
 - **Dừng giữa chừng**: nút "Dừng" huỷ ngay giữa các trang, file đang làm quay lại hàng đợi.
-- Tải từng file `.docx` hoặc tải tất cả thành một file `.zip`.
+- Tải từng file (`.docx` / `.xlsx`) hoặc tải tất cả thành một file `.zip` (giữ đúng đuôi từng file).
 - **Giao diện 6 ngôn ngữ**: English (mặc định), Tiếng Việt, 中文, 日本語, 한국어, Русский — ô chọn ở góc trên
   bên phải, lưu vào `localStorage`, đổi cả `<html lang>` và tiêu đề tab. Sáng/tối theo hệ điều hành.
 - **Nhẹ lúc mở trang**: pdf.js chỉ được tải khi bạn thả file đầu tiên (bundle đầu ~45 KB gzip thay vì ~253 KB).
@@ -66,8 +77,10 @@ File PDF
       ├─ src/core/anchoredLayout  gộp fragment thành từng dòng, giữ nguyên x/baseline (chế độ bố cục)
       ├─ src/core/textLayout  gộp dòng, tách cột, gom đoạn, suy ra heading / canh giữa / giãn dòng (chế độ văn bản)
       │   └─ src/core/docxBuild  -> Paragraph/TextRun, frame neo tuyệt đối hoặc floating picture
+      ├─ src/core/tableLayout  dòng -> hàng, khoảng trống ngang -> ranh giới ô, dò cột toàn trang (chế độ Excel)
+      │   └─ src/core/xlsxBuild  -> sheet XML + styles, mergeCells  (OOXML thuần qua JSZip)
       └─ src/core/imageEncode    pixel của ảnh -> PNG/JPEG (canvas trong trình duyệt, PNG thuần trong Node)
-          └─ Packer         -> Blob .docx  -> tải về hoặc nén ZIP
+          └─ Packer / JSZip      -> Blob .docx hoặc .xlsx  -> tải về hoặc nén ZIP
 ```
 
 - Toạ độ của fragment được lấy qua **viewport** của trang, nên trang có `/Rotate` (scan ngang) vẫn đúng khổ
@@ -82,6 +95,13 @@ File PDF
   Từ 200.000 pixel trở lên, ảnh không có kênh trong suốt được lưu bằng JPEG để DOCX không phình to.
 - Trang không có text layer và không có ảnh: nếu bật OCR, trang được render rồi đưa qua tesseract.js
   (dữ liệu ngôn ngữ tải từ CDN ở lần đầu, sau đó trình duyệt cache lại); nếu tắt OCR, trang bị bỏ trống và có cảnh báo.
+- Chế độ Excel: fragment được gộp dòng y như Word, rồi cắt thành ô ở mỗi khoảng trống ngang > 1,6× cỡ chữ
+  (sàn 6 pt) — khoảng trắng bình thường trong câu vẫn nằm trong cùng một ô. Lưới cột dò trên **toàn trang**:
+  ô nhỏ nhất định nghĩa cột trước, ô lớn hơn chỉ được nới rộng cột nếu không vượt 1,5× bề rộng cột đó, nên
+  tiêu đề chạy ngang trang không biến cả bảng thành một cột. Ô phủ ≥60% vùng của nhiều cột liền nhau thì
+  ghi thành `mergeCells`; ô rơi vào chỗ đã bị ô trước chiếm thì bị bỏ (không ghi đè dữ liệu).
+  Số được ghi bằng `<v>` (giá trị thật) chỉ khi đọc được **không phải đoán**; còn lại là `inlineStr`.
+  Mỗi sheet là một trang, tên sheet `Page 1`, `Page 2`…, không dùng công thức, biểu đồ hay định dạng số.
 
 | Đường dẫn | Vai trò |
 | --- | --- |
@@ -93,6 +113,8 @@ File PDF
 | `src/core/imageEncode.ts` | pixel pdf.js (kể cả mask 1-bit) → PNG/JPEG (không cần canvas khi chạy test) |
 | `src/core/textLayout.ts` | Engine bố cục thuần (không phụ thuộc DOM) — được unit test kỹ nhất |
 | `src/core/docxBuild.ts` | Layout + ảnh + màu → DOCX (bố cục gốc, văn bản, hình ảnh) |
+| `src/core/tableLayout.ts` | Fragment → lưới ô: cắt ô theo khoảng trống, dò cột, merge, đọc số (thuần, dễ test) |
+| `src/core/xlsxBuild.ts` | Lưới ô → XLSX (OOXML thuần + JSZip, một sheet mỗi trang) |
 | `src/core/renderPages.ts` | Render trang PDF ra canvas/PNG |
 | `src/core/ocr.ts` | Bọc tesseract.js, giữ worker để tái sử dụng giữa các file |
 | `src/core/convert.ts` | Ghép toàn bộ pipeline cho một file, sinh cảnh báo, hỗ trợ huỷ |
@@ -112,6 +134,10 @@ File PDF
 - Nhận diện 2 cột chỉ áp dụng cho bố cục 2 cột đơn giản; nếu có dòng chạy ngang qua giữa trang thì tự động
   quay về 1 cột để không làm sai thứ tự đọc. Trang có hơn 60 hình chỉ giữ 60 hình đầu (có cảnh báo).
 - Font trong DOCX được suy ra từ tên font nhúng; font lạ sẽ dùng font mặc định của Word.
+- Chế độ Excel **không nhận diện bảng có đường kẻ**: cột được suy ra từ khoảng trống ngang, nên bảng không có
+  khoảng trống giữa các cột (cột dính nhau) sẽ ra một ô, còn dòng văn bản dài xuống nhiều hàng thì mỗi hàng
+  thành một hàng tính của sheet. Ô nhiều dòng trong một ô PDF bị tách thành nhiều hàng, và hình ảnh không được
+  đưa vào sheet. Bảng có tiêu đề chạy ngang nhiều cột sẽ được merge theo số cột nó phủ.
 - PDF có mật khẩu sẽ báo lỗi rõ ràng (không hỗ trợ mở khoá).
 - OCR cần internet ở lần dùng đầu tiên để tải core WASM + dữ liệu ngôn ngữ.
 - Trình duyệt rất cũ (thiếu `CompressionStream`) sẽ thấy thông báo thay vì chuyển đổi.
@@ -130,7 +156,11 @@ npm run test:e2e   # smoke test trên Chromium thật (tự build + preview)
 - `tests/convert.test.ts`: chuyển PDF thật (sinh bằng `tests/helpers/createTestPdf.ts` và
   `tests/helpers/createImagePdf.ts`) → kiểm tra XML của DOCX, ảnh và mask được nhúng (`word/media/*`), toạ độ
   `w:framePr`, màu chữ (`w:color`), khổ giấy của trang `/Rotate`, mã cảnh báo/lỗi, dấu tiếng Việt.
-- `tests/e2e/*.spec.ts`: chạy **bundle production** trên Chromium — chuyển 1 PDF, tải DOCX, không có lỗi
+- `tests/xlsx.test.ts`: đọc số (`1.234` mơ hồ → giữ text, `1,234,567` → 1234567), cắt ô theo khoảng trống,
+  dò cột (kể cả tiêu đề chạy ngang), merge ô, độ rộng cột, tên cột `AA`/`AZ`, XML sheet, mergeCells, và
+  `convertPdf` với `format: 'xlsx'` (một sheet mỗi trang, cảnh báo trang trắng, bỏ qua chế độ Word).
+- `tests/e2e/*.spec.ts`: chạy **bundle production** trên Chromium — chuyển 1 PDF ra DOCX, chuyển 1 PDF ra
+  XLSX (đổi ô "Chuyển sang", tuỳ chọn Word tự ẩn, tên file `.xlsx`, XML sheet có dữ liệu), không có lỗi
   console, và kiểm tra service worker đã precache app shell.
 - `npm run fixtures` sinh `.tmp/sample.pdf` để thử tay trên giao diện.
 

@@ -3,12 +3,15 @@ import JSZip from 'jszip';
 import {
   ConvertError,
   DEFAULT_OPTIONS,
+  FORMAT_EXTENSIONS,
   OCR_LANGS,
   OPTIONS_STORAGE_KEY,
+  isOutputFormat,
   replaceExtension,
   type ConvertOptions,
   type ConvertProgress,
   type ConvertWarning,
+  type OutputFormat,
 } from './core/types';
 import {
   DEFAULT_LOCALE,
@@ -32,6 +35,8 @@ interface Job {
   error?: string;
   warnings: ConvertWarning[];
   pageCount?: number;
+  /** Format of `blob`, so the download keeps the right extension. */
+  format?: OutputFormat;
   blob?: Blob;
   url?: string;
 }
@@ -58,6 +63,7 @@ function loadOptions(): ConvertOptions {
     const parsed = JSON.parse(raw) as Partial<ConvertOptions>;
     const locale = isLocale(parsed.locale) ? parsed.locale : DEFAULT_LOCALE;
     return {
+      format: isOutputFormat(parsed.format) ? parsed.format : DEFAULT_OPTIONS.format,
       mode:
         parsed.mode === 'visual' || parsed.mode === 'layout' ? parsed.mode : 'text',
       imageScale:
@@ -99,7 +105,7 @@ const SHELL = `
 
   <header class="hero">
     <span class="hero__badge" data-i18n="app.badge"></span>
-    <h1>PDF → DOCX</h1>
+    <h1 id="hero-title">PDF → DOCX</h1>
     <p data-i18n="app.tagline"></p>
   </header>
 
@@ -118,6 +124,13 @@ const SHELL = `
 
   <section class="card options">
     <label class="field">
+      <span data-i18n="field.format"></span>
+      <select id="format">
+        <option value="docx" data-i18n="format.docx"></option>
+        <option value="xlsx" data-i18n="format.xlsx"></option>
+      </select>
+    </label>
+    <label class="field" data-word-only>
       <span data-i18n="field.mode"></span>
       <select id="mode">
         <option value="text" data-i18n="mode.text"></option>
@@ -125,7 +138,7 @@ const SHELL = `
         <option value="visual" data-i18n="mode.visual"></option>
       </select>
     </label>
-    <label class="field">
+    <label class="field" data-word-only>
       <span data-i18n="field.imageScale"></span>
       <select id="image-scale">
         <option value="1" data-i18n="scale.72"></option>
@@ -153,7 +166,7 @@ const SHELL = `
         <option value="eng" data-i18n="ocrLang.eng"></option>
       </select>
     </label>
-    <label class="field field--check">
+    <label class="field field--check" data-word-only>
       <input type="checkbox" id="detect-columns" />
       <span data-i18n="field.columns"></span>
     </label>
@@ -204,6 +217,8 @@ const clearButton = document.getElementById('clear') as HTMLButtonElement;
 const toastElement = document.getElementById('toast') as HTMLElement;
 
 const localeSelect = document.getElementById('locale') as HTMLSelectElement;
+const formatSelect = document.getElementById('format') as HTMLSelectElement;
+const heroTitle = document.getElementById('hero-title') as HTMLElement;
 const modeSelect = document.getElementById('mode') as HTMLSelectElement;
 const imageScaleSelect = document.getElementById('image-scale') as HTMLSelectElement;
 const ocrSelect = document.getElementById('ocr') as HTMLSelectElement;
@@ -214,6 +229,11 @@ const batchElement = document.getElementById('batch') as HTMLElement;
 const batchBar = document.getElementById('batch-bar') as HTMLElement;
 const batchLabel = document.getElementById('batch-label') as HTMLElement;
 const noticeElement = document.getElementById('notice') as HTMLElement;
+
+/** Word-only settings, hidden while the output format is a spreadsheet. */
+const optionElements = {
+  wordOnly: Array.from(document.querySelectorAll<HTMLElement>('[data-word-only]')),
+};
 
 /** Features the converter relies on; anything older than these cannot convert. */
 function isBrowserSupported(): boolean {
@@ -239,10 +259,21 @@ function applyLocale(): void {
     noticeElement.hidden = false;
     noticeElement.textContent = translator('error.oldBrowser');
   }
+
+  applyFormat();
+}
+
+/** The headline and the option labels follow the chosen output format. */
+function applyFormat(): void {
+  const isXlsx = options.format === 'xlsx';
+  heroTitle.textContent = translator(isXlsx ? 'app.titleXlsx' : 'app.titleDocx');
+  // Spreadsheets keep the page geometry, so the Word-only options are hidden.
+  optionElements.wordOnly.forEach((element) => (element.hidden = isXlsx));
 }
 
 function syncControls(): void {
   localeSelect.value = options.locale;
+  formatSelect.value = options.format;
   modeSelect.value = options.mode;
   imageScaleSelect.value = String(options.imageScale);
   ocrSelect.value = options.ocr;
@@ -282,11 +313,11 @@ function statusLabel(job: Job): string {
   }
 }
 
-function describeProgress(progress: ConvertProgress): string {
-  const values = { page: progress.page, pages: progress.pages };
+function describeProgress(progress: ConvertProgress, format: OutputFormat): string {
+  const values = { page: progress.page, pages: progress.pages, ext: FORMAT_EXTENSIONS[format] };
   if (progress.phase === 'ocr') return translator('progress.ocr', values);
   if (progress.phase === 'render') return translator('progress.render', values);
-  if (progress.phase === 'write') return translator('progress.write');
+  if (progress.phase === 'write') return translator('progress.write', values);
   return translator('progress.reading', values);
 }
 
@@ -353,9 +384,13 @@ function createRow(job: Job): HTMLLIElement {
     const download = document.createElement('button');
     download.type = 'button';
     download.dataset.action = 'download';
+    const extension = FORMAT_EXTENSIONS[job.format ?? options.format];
     download.textContent = job.pageCount
-      ? translator('action.downloadPages', { pages: formatPages(options.locale, job.pageCount) })
-      : translator('action.download');
+      ? translator('action.downloadPages', {
+          pages: formatPages(options.locale, job.pageCount),
+          ext: extension,
+        })
+      : translator('action.download', { ext: extension });
     actions.append(download);
   }
 
@@ -517,19 +552,23 @@ async function runJob(job: Job): Promise<void> {
   try {
     const data = await job.file.arrayBuffer();
     const { convertPdf } = await loadConverter();
+    // Snapshot the settings: changing a select mid-run must not relabel the
+    // running job or switch the format under the converter.
+    const settings = { ...options };
     const result = await convertPdf({
       data,
-      options: { ...options },
+      options: settings,
       signal: abortController?.signal,
       onProgress: (progress) => {
         job.progress = progress.pages ? progress.page / progress.pages : 0;
-        job.detail = describeProgress(progress);
+        job.detail = describeProgress(progress, settings.format);
         scheduleRender();
       },
     });
 
     job.blob = result.blob;
     job.url = URL.createObjectURL(result.blob);
+    job.format = result.format;
     job.pageCount = result.pageCount;
     job.warnings = result.warnings;
     job.status = 'done';
@@ -609,7 +648,7 @@ function downloadJob(job: Job): void {
   if (!job.url) return;
   const link = document.createElement('a');
   link.href = job.url;
-  link.download = replaceExtension(job.file.name, 'docx');
+  link.download = replaceExtension(job.file.name, FORMAT_EXTENSIONS[job.format ?? options.format]);
   document.body.append(link);
   link.click();
   link.remove();
@@ -636,10 +675,11 @@ async function downloadAll(): Promise<void> {
     const used = new Set<string>();
 
     for (const job of finished) {
-      let name = replaceExtension(job.file.name, 'docx');
+      const extension = FORMAT_EXTENSIONS[job.format ?? options.format];
+      let name = replaceExtension(job.file.name, extension);
       let counter = 2;
       while (used.has(name)) {
-        name = replaceExtension(job.file.name, `-${counter}.docx`);
+        name = replaceExtension(job.file.name, `-${counter}.${extension}`);
         counter += 1;
       }
       used.add(name);
@@ -650,7 +690,7 @@ async function downloadAll(): Promise<void> {
     const url = URL.createObjectURL(archive);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `pdf-to-docx-${timestamp()}.zip`;
+    link.download = `pdf-${timestamp()}.zip`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -788,6 +828,15 @@ localeSelect.addEventListener('change', () => {
   saveOptions();
   applyLocale();
   syncControls();
+  render();
+});
+
+formatSelect.addEventListener('change', () => {
+  options.format = isOutputFormat(formatSelect.value) ? formatSelect.value : DEFAULT_OPTIONS.format;
+  saveOptions();
+  applyFormat();
+  syncControls();
+  // Already-converted files keep their own format; the button offers a re-run.
   render();
 });
 

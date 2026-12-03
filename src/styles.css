@@ -235,6 +235,11 @@ body {
   accent-color: var(--accent);
 }
 
+/* Word-only settings disappear instead of leaving a hole in the grid. */
+.field[hidden] {
+  display: none;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;

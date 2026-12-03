@@ -1,9 +1,11 @@
 import type { MessageKey } from './en';
 
 const zh: Record<MessageKey, string> = {
-  'app.title': 'PDF → DOCX · 在您的设备上直接转换',
+  'app.title': 'PDF → DOCX / XLSX · 在您的设备上直接转换',
+  'app.titleDocx': 'PDF → DOCX',
+  'app.titleXlsx': 'PDF → XLSX',
   'app.badge': '100% 在您的设备上处理',
-  'app.tagline': '在浏览器中一次把多个 PDF 转换成 Word，文件绝不会上传到任何服务器。',
+  'app.tagline': '在浏览器中一次把多个 PDF 转换成 Word 或 Excel，文件绝不会上传到任何服务器。',
 
   'drop.title': '将 PDF 文件拖放到此处',
   'drop.or': '或',
@@ -11,12 +13,16 @@ const zh: Record<MessageKey, string> = {
   'drop.suffix': '— 可多选文件，也可选择整个文件夹',
 
   'field.language': '语言',
+  'field.format': '转换为',
   'field.mode': '转换模式',
   'field.imageScale': '图片清晰度',
   'field.ocr': '扫描版 PDF 的 OCR',
   'field.ocrLangs': 'OCR 语言',
   'field.columns': '识别双栏排版',
   'field.autoStart': '添加文件后自动转换',
+
+  'format.docx': 'Word（.docx）',
+  'format.xlsx': 'Excel（.xlsx）',
 
   'mode.text': '文字（可编辑）',
   'mode.layout': '精确版式（按原位置固定）',
@@ -45,8 +51,8 @@ const zh: Record<MessageKey, string> = {
   'action.downloadAll': '下载全部（.zip）',
   'action.zipping': '正在压缩…',
   'action.clear': '清空列表',
-  'action.download': '下载 .docx',
-  'action.downloadPages': '下载 .docx（{pages}）',
+  'action.download': '下载 .{ext}',
+  'action.downloadPages': '下载 .{ext}（{pages}）',
   'action.retry': '重试',
   'action.remove': '删除',
 
@@ -66,7 +72,7 @@ const zh: Record<MessageKey, string> = {
   'progress.reading': '正在读取第 {page}/{pages} 页',
   'progress.ocr': '正在 OCR 第 {page}/{pages} 页',
   'progress.render': '正在渲染第 {page}/{pages} 页',
-  'progress.write': '正在写入 DOCX…',
+  'progress.write': '正在写入 .{ext}…',
 
   'batch.converting': '正在转换 {done}/{total} · {percent}%',
 
@@ -75,7 +81,7 @@ const zh: Record<MessageKey, string> = {
 
   'footnote.title': '提示：',
   'footnote.body':
-    '文件通过 JavaScript 在您的设备上处理。精确版式把每一行固定在 PDF 中的原位置，文字模式会重新整理成更整洁的段落，图片模式让页面像素级一致。整页只有一张大图的页面（书籍封面、扫描件）会以图片形式保留。首次使用 OCR 时会从 CDN 下载语言数据（约 5–15 MB）。',
+    '文件通过 JavaScript 在您的设备上处理。Word：精确版式把每一行固定在 PDF 中的原位置，文字模式会重新整理成更整洁的段落，图片模式让页面像素级一致。Excel：每一页变成一个工作表，单元格按 PDF 的列分布，表格、价目表、对账单都能直接读取。整页只有一张大图的页面（书籍封面、扫描件）在导出 Word 时以图片形式保留。首次使用 OCR 时会从 CDN 下载语言数据（约 5–15 MB）。',
 
   'warning.blankPages':
     '以下页面没有文字层（扫描版 PDF），已留空：{pages}。开启 OCR 即可转换这些页面。',
